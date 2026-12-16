@@ -43,7 +43,7 @@ export default function Hero() {
         console.log(str);
         console.log(pub_state.streamId);
         // fetch("https://oshierukoto-backend.sxzzfive.site/api/checkpub/" + str)
-        fetch("http://localhost:8080/api/checkpub/" + str)
+        fetch("http://localhost:8081/api/checkpub/" + str)
         .then(response => response.json())
         .then(data => {
             console.log(data);
@@ -64,7 +64,7 @@ export default function Hero() {
             return;
         }
         // fetch("https://oshierukoto-backend.sxzzfive.site/api/pubexists/" + str)
-        fetch("http://localhost:8080/api/pubexists/" + str)
+        fetch("http://localhost:8081/api/pubexists/" + str)
         .then(response => response.json())
         .then(data => {
             console.log(data);

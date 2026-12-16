@@ -1,55 +1,47 @@
 # Oshierukoto
 
-**Oshierukoto** is a lightweight browser-based live streaming app designed for real-time live sessions. It allows a presenter to stream both a **facecam** and a **whiteboard** feed to multiple viewers using an efficient, scalable architecture powered by **WebSockets** and **Go**.
+**Oshierukoto** is a lightweight browser-based live streaming app designed for real-time live sessions. It allows a presenter to stream both a **facecam** and a **whiteboard** feed to multiple viewers using an efficient architecture powered by **WebSockets** and **Spring Boot**.
 
 ## Features
 
 - **Dual-stream architecture**: Facecam and whiteboard are streamed in parallel.
 - **Low-latency binary protocol**: Efficient media delivery using binary WebSocket payloads.
-- **Chunked AVC1 streaming**: Media is encoded in 2–4 second chunks, keeping latency low and memory usage bounded.
-- **Whiteboard capture via MediaRecorder**: All drawing activity is rendered to a canvas and recorded as a video stream for synchronized playback.
-- **In-memory circular buffer**: Keeps a rolling 30-second window of stream data for each session without relying on Redis or other external caches.
-- **End-to-end HTTPS**: Secure WebSocket (WSS) connections on port 443.
+- **Chunked streaming**: Media is encoded in 3.5-second chunks, keeping latency low and memory usage bounded.
+- **Whiteboard capture via WebCodecs + FFmpeg**: Whiteboard drawing activity is captured at 20 FPS on an `OffscreenCanvas`, encoded as AV1, and remuxed into fragmented MP4 (`fMP4`) for synchronized playback via MSE.
+- **In-memory session registry**: Manages active publishers and broadcasts paired facecam/whiteboard chunks to viewers without external caches.
 
 ## Architecture Overview
 
 ### Streaming Model
 
-- **Media encoding**: Browser-side `MediaRecorder` generates short AVC1-encoded video chunks for both facecam and whiteboard.
-- **Transport**: Chunks are sent over a **single WebSocket** connection per client as raw binary payloads.
-- **Backend handling**: A **dedicated goroutine per viewer** ensures stream distribution is concurrent and isolated.
-- **Memory strategy**: Each stream is stored in-memory using a bounded circular buffer, capped at ~30 seconds to simulate live behavior.
-
-### Whiteboard Synchronization
-
-Instead of relying on application-level draw event broadcasting, the whiteboard canvas is periodically captured as a video stream. This guarantees:
-
-- Accurate state for late joiners
-- Seamless temporal alignment with facecam
-- Simplified protocol over event-based drawing systems
+- **Facecam encoding**: Browser-side `MediaRecorder` generates AVC1 + AAC MP4 chunks (`avc1.42E01E, mp4a.40.2`) every 3.5 seconds.
+- **Whiteboard encoding**: `OffscreenCanvas` (`draw.js`) captures 20 FPS `VideoFrame`s encoded into AV1 (`av01.0.05M.08`) via WebCodecs `VideoEncoder`.
+- **Backend handling (`spring-back/`)**: Spring Boot (`spring-boot-starter-web` + `spring-boot-starter-websocket`) receives both binary streams, remuxes canvas chunks sequentially with `ffmpeg`, and broadcasts paired `[facecam, canvas]` messages to all subscribed viewer WebSockets.
+- **Viewer playback**: Browser-side MSE worker (`mse.js`) feeds the paired chunks into two `MediaSource` `SourceBuffer`s attached to `<video>` elements.
 
 ### Frontend Stack
 
-- **Framework**: React
-- **Rendering**: HTML5 `<video>` and `<canvas>` elements
-- **Control**: Uses Web APIs directly (MediaRecorder, WebSocket, Canvas 2D)
+- **Framework**: React + Vite + React Router + Zustand
+- **Rendering**: HTML5 `<video>`, `<canvas>`, and `OffscreenCanvas`
+- **Control**: Browser Web APIs (`MediaRecorder`, `VideoEncoder`, `WebSocket`, `MediaSource`)
 
 ## Requirements
 
-- **Go 1.22+**
+- **Java 21+** (tested with Java 24)
+- **Apache Maven 3.9+**
+- **FFmpeg** (available on `PATH`)
 - **Node.js (for frontend dev)**
-- Modern browser with support for:
-  - MediaRecorder API (AVC1 codec)
-  - Secure WebSockets (WSS)
+- Modern Chromium-based browser with support for `MediaRecorder` (AVC1), WebCodecs (AV1), and `MediaSource` in Workers
 
 ## Getting Started
 
-```bash
-# Backend
-cd server/
-go run main.go  # or build the binary
+```powershell
+# Backend (Spring Boot on port 8081)
+cd spring-back
+mvn spring-boot:run
 
-# Frontend
-cd frontend/
+# Frontend (Vite on port 5173)
+cd frontend
 npm install
-npm run dev     # or npm run build for production
+npm run dev
+```

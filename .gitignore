@@ -1,2 +1,5 @@
 *.exe
+*.jar
 node_modules/
+spring-back/target/
+spring-back/assets/
